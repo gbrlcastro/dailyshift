@@ -365,6 +365,7 @@
           <button class="btn" id="testAlert" style="margin-top:10px;width:100%;justify-content:center">Test alert</button>
         </div>
         <div class="shortcuts"><span><kbd>P</kbd> paste</span><span><kbd>T</kbd> today</span><span><kbd>←</kbd><kbd>→</kbd> day</span><span><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> week</span><span><kbd>I</kbd> insights</span><span><kbd>D</kbd> day</span><span><kbd>L</kbd> light/dark</span></div>
+        <div class="hint" style="margin-top:8px">Version 29 Dec 2026 · NICE columns</div>
       </div>
     </aside>
   </main>
@@ -498,7 +499,8 @@ Chat+Email    04:15 PM - 06:00 PM`;
   function parse(text){
     const blocks = [], bad = [];
     for (const raw of text.split(/\r?\n/)) {
-      const line = raw.replace(/\u00a0/g,' ').trim();
+      const line = raw.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g,' ').replace(/[\u200b-\u200d\u2060\ufeff]/g,'')
+        .replace(/[\u2236\ua789\uff1a]/g,':').replace(/[\uff10-\uff19]/g, d => String.fromCharCode(d.charCodeAt(0)-0xff10+48)).trim();
       if (!line) continue;
       const times = [...line.matchAll(TIME)].filter(t => +t[1] <= 24 && +t[2] < 60).slice(0, 2);
       if (times.length < 2) { bad.push(line); continue; }
