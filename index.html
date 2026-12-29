@@ -226,6 +226,7 @@
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
   [hidden]{display:none !important}
+  .emo{font-style:normal;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;margin-right:.35em;display:inline-block;line-height:1}
 
   /* Tabs / segmented controls */
   .tabs{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
@@ -458,6 +459,16 @@ Chat+Email    04:15 PM - 06:00 PM`;
     : /voice|phone|call|inbound|outbound/i.test(name) ? 'voice'
     : /chat|e-?mail|messag|social/i.test(name) ? 'chat' : 'other';
   const colorVar = t => `var(--${t})`;
+  // Emoji per activity: specific keywords first, then the activity type
+  const emojiOf = name => /lunch|meal/i.test(name) ? '🍽️'
+    : /break|pause|rest/i.test(name) ? '☕'
+    : /meet|huddle|1:1|one.?on.?one|team/i.test(name) ? '👥'
+    : /train|coach|learn|course|onboard/i.test(name) ? '🎓'
+    : /voice|phone|call|inbound|outbound/i.test(name) ? '🎧'
+    : /chat|messag|social/i.test(name) ? '💬'
+    : /e-?mail/i.test(name) ? '📧'
+    : /case|ticket|admin|back.?office/i.test(name) ? '📁' : '📋';
+  const em = name => `<span class="emo" aria-hidden="true">${emojiOf(name)}</span>`;
 
   const fmt = min => {
     const m = ((Math.round(min) % 1440) + 1440) % 1440, h = Math.floor(m/60), mm = m % 60;
@@ -597,14 +608,14 @@ Chat+Email    04:15 PM - 06:00 PM`;
         </div></div>
       </div>`;
     }
-    const nextLine = (n, prefix='Next') => n ? `<div class="next"><span class="sw" style="background:${colorVar(n.type)}"></span><span>${prefix} <b>${esc(n.name)}</b> at ${fmt(n.s)}</span><span class="muted">· ${fmtDur(n.e-n.s)}</span></div>` : '';
+    const nextLine = (n, prefix='Next') => n ? `<div class="next"><span class="sw" style="background:${colorVar(n.type)}"></span><span>${prefix} <b>${em(n.name)}${esc(n.name)}</b> at ${fmt(n.s)}</span><span class="muted">· ${fmtDur(n.e-n.s)}</span></div>` : '';
     if (st.mode === 'in') {
       const c = st.cur, pct = Math.min(100, (now - c.s)/(c.e - c.s)*100);
       const label = TYPES[c.type].rest ? `${c.type === 'lunch' ? 'Lunch' : 'Break'} · back at ${fmt(c.e)}` : 'Now';
       return `<div class="card now" style="--c:${colorVar(c.type)}">
         <div class="now-top"><span class="pulse"></span>${esc(label)}</div>
         <div class="now-grid">
-          <div><h2>${esc(c.name)}</h2><div class="range">${fmt(c.s)} – ${fmt(c.e)} · ${fmtDur(c.e-c.s)}</div></div>
+          <div><h2>${em(c.name)}${esc(c.name)}</h2><div class="range">${fmt(c.s)} – ${fmt(c.e)} · ${fmtDur(c.e-c.s)}</div></div>
           <div class="countdown"><span class="v" id="cd">${fmtCd((c.e-now)*60)}</span><span class="l">left</span></div>
         </div>
         <div class="bar" role="progressbar" aria-label="Block progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i id="cdbar" style="width:${pct}%"></i></div>
@@ -636,7 +647,7 @@ Chat+Email    04:15 PM - 06:00 PM`;
     const pos = m => ((m - a)/span*100);
     const segs = blocks.map(b => {
       const w = pos(b.e) - pos(b.s), rest = TYPES[b.type].rest, past = isToday && now >= b.e;
-      return `<div class="seg ${rest?'rest':''} ${past?'past':''}" style="--c:${colorVar(b.type)};left:${pos(b.s)}%;width:${w}%" title="${esc(b.name)} · ${fmt(b.s)}–${fmt(b.e)}">${w > 9 ? esc(b.name) : ''}</div>`;
+      return `<div class="seg ${rest?'rest':''} ${past?'past':''}" style="--c:${colorVar(b.type)};left:${pos(b.s)}%;width:${w}%" title="${esc(b.name)} · ${fmt(b.s)}–${fmt(b.e)}">${w > 9 ? em(b.name) + esc(b.name) : w > 3 ? em(b.name) : ''}</div>`;
     }).join('');
     const needle = isToday && now >= a && now <= z ? `<div class="needle" id="needle" style="left:calc(${pos(now)}% - 1px)" aria-hidden="true"></div>` : '';
     const step = span > 720 ? 120 : 60;
@@ -667,7 +678,7 @@ Chat+Email    04:15 PM - 06:00 PM`;
         <div class="rail"><i></i></div>
         <div class="blk" style="--h:${h}px">
           <div class="bg" style="width:${pct}%"></div>
-          <div class="name">${esc(b.name)} ${tags}</div>
+          <div class="name">${em(b.name)}${esc(b.name)} ${tags}</div>
           <div class="meta">${fmt(b.s)} – ${fmt(b.e)} · ${fmtDur(dur)}</div>
         </div>
       </li>`;
@@ -689,13 +700,13 @@ Chat+Email    04:15 PM - 06:00 PM`;
           <div class="kpi"><div class="k">Breaks &amp; lunch</div><div class="v">${fmtDur(total-work)}</div></div>
         </div>
         <div class="stackbar" aria-hidden="true">${list.map(g=>`<i style="flex:${g.min};background:${colorVar(g.type)};${TYPES[g.type].rest?'opacity:.55':''}"></i>`).join('')}</div>
-        <ul class="legend">${list.map(g=>`<li><span class="sw" style="background:${colorVar(g.type)}"></span><span>${esc(g.name)}</span><span class="d">${fmtDur(g.min)}</span><span class="p">${Math.round(g.min/total*100)}%</span></li>`).join('')}</ul>
+        <ul class="legend">${list.map(g=>`<li><span class="sw" style="background:${colorVar(g.type)}"></span><span>${em(g.name)}${esc(g.name)}</span><span class="d">${fmtDur(g.min)}</span><span class="p">${Math.round(g.min/total*100)}%</span></li>`).join('')}</ul>
       </div>`;
   }
 
   function updateTitle(blocks, st, now){
     if (!st || st.mode === 'empty') { document.title = 'My Shift'; return; }
-    if (st.mode === 'in') document.title = `${fmtCd((st.cur.e-now)*60)} · ${st.cur.name}`;
+    if (st.mode === 'in') document.title = `${emojiOf(st.cur.name)} ${fmtCd((st.cur.e-now)*60)} · ${st.cur.name}`;
     else if (st.mode === 'before' || st.mode === 'gap') document.title = `${fmtCd((st.next.s-now)*60)} until ${st.next.name}`;
     else document.title = 'Shift complete · My Shift';
   }
@@ -720,7 +731,8 @@ Chat+Email    04:15 PM - 06:00 PM`;
     if (st.mode === 'in') { kind = st.cur.type; prog = Math.floor((now-st.cur.s)/(st.cur.e-st.cur.s)*10)/10; }
     else if (st.mode === 'after') kind = 'done';
     const nxt = st.mode === 'in' ? st.next : (st.mode === 'before' || st.mode === 'gap') ? st.next : null;
-    if (nxt && nxt.s - now <= data.settings.lead) soon = FAV_COLOR[nxt.type];
+    // Dot shows for 1 minute from the heads-up moment (same time the alert fires), then clears
+    if (nxt && now >= nxt.s - data.settings.lead && now < nxt.s - data.settings.lead + 1) soon = FAV_COLOR[nxt.type];
     const id = `${kind}|${prog}|${soon}`;
     if (id === lastFav) return;
     lastFav = id;
@@ -760,9 +772,9 @@ Chat+Email    04:15 PM - 06:00 PM`;
     };
     blocks.forEach((b, i) => {
       const prev = blocks.find(p => p.e === b.s);
-      if (prev && TYPES[prev.type].rest) fire(`${tk}|${b.s}|soon`, b.s - lead, `${prev.type==='lunch'?'Lunch':'Break'} ends in ${lead} min`, `Next: ${b.name} at ${fmt(b.s)}`, b.type);
-      else fire(`${tk}|${b.s}|soon`, b.s - lead, `${b.name} in ${lead} min`, `${fmt(b.s)} – ${fmt(b.e)} · ${fmtDur(b.e-b.s)}`, b.type);
-      fire(`${tk}|${b.s}|start`, b.s, `Now: ${b.name}`, `Until ${fmt(b.e)}`, b.type);
+      if (prev && TYPES[prev.type].rest) fire(`${tk}|${b.s}|soon`, b.s - lead, `${emojiOf(prev.name)} ${prev.type==='lunch'?'Lunch':'Break'} ends in ${lead} min`, `Next: ${emojiOf(b.name)} ${b.name} at ${fmt(b.s)}`, b.type);
+      else fire(`${tk}|${b.s}|soon`, b.s - lead, `${emojiOf(b.name)} ${b.name} in ${lead} min`, `${fmt(b.s)} – ${fmt(b.e)} · ${fmtDur(b.e-b.s)}`, b.type);
+      fire(`${tk}|${b.s}|start`, b.s, `${emojiOf(b.name)} Now: ${b.name}`, `Until ${fmt(b.e)}`, b.type);
       if (i === blocks.length - 1) fire(`${tk}|${b.e}|end`, b.e, 'Shift complete', 'Nice work today.', 'chat');
     });
   }
@@ -838,7 +850,7 @@ Chat+Email    04:15 PM - 06:00 PM`;
       stl.textContent = $('#pasteText').value.trim() ? `0 blocks recognised · ${bad.length} line${bad.length===1?'':'s'} skipped` : 'Waiting for text…';
       $('#pasteSave').disabled = true; return;
     }
-    pv.innerHTML = blocks.map(b => { const t = typeOf(b.name); return `<div class="pi"><i style="background:${colorVar(t)}"></i><span>${esc(b.name)}</span><span class="pt">${fmt(b.s)}–${fmt(b.e)}</span></div>`; }).join('');
+    pv.innerHTML = blocks.map(b => { const t = typeOf(b.name); return `<div class="pi"><i style="background:${colorVar(t)}"></i><span>${em(b.name)}${esc(b.name)}</span><span class="pt">${fmt(b.s)}–${fmt(b.e)}</span></div>`; }).join('');
     const span = blocks[blocks.length-1].e - blocks[0].s;
     stl.className = 'status-line' + (bad.length ? ' bad' : '');
     stl.textContent = `✓ ${blocks.length} blocks · ${fmt(blocks[0].s)} – ${fmt(blocks[blocks.length-1].e)} (${fmtDur(span)})` + (bad.length ? ` · ${bad.length} line${bad.length===1?'':'s'} skipped` : '');
@@ -1005,7 +1017,7 @@ Chat+Email    04:15 PM - 06:00 PM`;
       const acts = `<div class="card"><div class="card-h"><span>Time by activity</span><span>${fmtDur(total)}</span></div>
           <div class="totals">
             <div class="stackbar" aria-hidden="true">${S.groups.map(g=>`<i style="flex:${g.min};background:${colorVar(g.type)};${TYPES[g.type].rest?'opacity:.55':''}"></i>`).join('')}</div>
-            <ul class="legend">${S.groups.map(g=>`<li><span class="sw" style="background:${colorVar(g.type)}"></span><span>${esc(g.name)}</span><span class="d">${fmtDur(g.min)}</span><span class="p">${Math.round(g.min/total*100)}%</span></li>`).join('')}</ul>
+            <ul class="legend">${S.groups.map(g=>`<li><span class="sw" style="background:${colorVar(g.type)}"></span><span>${em(g.name)}${esc(g.name)}</span><span class="d">${fmtDur(g.min)}</span><span class="p">${Math.round(g.min/total*100)}%</span></li>`).join('')}</ul>
           </div></div>`;
       const vc = S.voice + S.chat, vp = vc ? Math.round(S.voice/vc*100) : 0;
       const fact = (k, v, sub='') => `<li><span class="fk">${k}</span><span class="fv">${v}${sub?`<small>${sub}</small>`:''}</span></li>`;
