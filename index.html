@@ -363,9 +363,17 @@
           </div>
           <div class="hint" id="notifHint"></div>
           <button class="btn" id="testAlert" style="margin-top:10px;width:100%;justify-content:center">Test alert</button>
+          <div class="set" style="margin-top:14px">
+            <div><div class="lbl">Your data</div><div class="sub">Saved only in this browser. Back it up to move it to another computer or browser.</div></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn" id="btnBackup" type="button" style="flex:1;justify-content:center">Back up</button>
+            <button class="btn" id="btnRestore" type="button" style="flex:1;justify-content:center">Restore</button>
+            <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+          </div>
         </div>
         <div class="shortcuts"><span><kbd>P</kbd> paste</span><span><kbd>T</kbd> today</span><span><kbd>←</kbd><kbd>→</kbd> day</span><span><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> week</span><span><kbd>I</kbd> insights</span><span><kbd>D</kbd> day</span><span><kbd>L</kbd> light/dark</span></div>
-        <div class="hint" style="margin-top:8px">Version 29 Dec 2026 · NICE columns</div>
+        <div class="hint" style="margin-top:8px">Version 29 Dec 2026 · CSV export &amp; backup</div>
       </div>
     </aside>
   </main>
@@ -1011,6 +1019,10 @@ Chat+Email    04:15 PM - 06:00 PM`;
         <button class="iconbtn" type="button" data-shift="1" aria-label="Next ${unit}" title="Next ${unit} (→)">${ico('m9 18 6-6-6-6')}</button>
         <h1>${esc(periodLabel(mode, insAnchor))}</h1>
         ${isNow ? `<span class="chip today">This ${unit}</span>` : `<button class="btn ghost" type="button" data-shift="now">This ${unit}</button>`}
+        <span class="spacer" style="flex:1"></span>
+        <button class="btn" type="button" data-export="csv" ${S.n ? '' : 'disabled'} title="Download this ${unit} as a spreadsheet (CSV) for Google Sheets or Excel">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Export CSV</button>
       </div>`;
     let body;
     if (!S.n) {
@@ -1077,6 +1089,57 @@ Chat+Email    04:15 PM - 06:00 PM`;
     if (html !== lastIns) { $('#insView').innerHTML = html; lastIns = html; }
   }
 
+  // ---------- Downloads, CSV export, backup ----------
+  function download(name, text, type){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const hhmm = min => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${pad(Math.floor(m/60))}:${pad(m%60)}`; };
+  const hrs = min => (Math.round(min/60*100)/100).toFixed(2);
+  function exportCsv(mode, anchor){
+    const keys = periodKeys(mode, anchor), S = statsFor(keys);
+    if (!S.n) { toast('Nothing to export', { body:`No shifts in ${periodLabel(mode, anchor)}.` }); return; }
+    const q = v => /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g,'""')}"` : String(v);
+    const rows = [['Date','Weekday','Start','End','Shift (h)','Working (h)','Voice (h)','Chat & email (h)','Other (h)','Breaks (h)','Lunch (h)','Activities']];
+    S.on.forEach(d => rows.push([d.k, dateOf(d.k).toLocaleDateString('en-GB',{weekday:'short'}), hhmm(d.start), hhmm(d.end),
+      hrs(d.end-d.start), hrs(d.work), hrs(d.byType.voice), hrs(d.byType.chat), hrs(d.byType.other), hrs(d.byType.break), hrs(d.byType.lunch),
+      d.bl.map(b => `${b.name} ${hhmm(b.s)}-${hhmm(b.e)}`).join(' | ')]));
+    const sum = f => S.on.reduce((a,d)=>a+f(d),0);
+    rows.push(['Total', `${S.n} days`, '', '', hrs(sum(d=>d.end-d.start)), hrs(S.work), hrs(S.voice), hrs(S.chat), hrs(sum(d=>d.byType.other)), hrs(sum(d=>d.byType.break)), hrs(sum(d=>d.byType.lunch)), '']);
+    rows.push(['Average', 'per shift day', hhmm(S.avgStart), hhmm(S.avgEnd), hrs(S.avgShift), hrs(S.work/S.n), hrs(S.voice/S.n), hrs(S.chat/S.n), hrs(sum(d=>d.byType.other)/S.n), hrs(sum(d=>d.byType.break)/S.n), hrs(sum(d=>d.byType.lunch)/S.n), '']);
+    rows.push([]);
+    rows.push(['Activity','Type','Total (h)','Share']);
+    const tot = S.work + S.rest;
+    S.groups.forEach(g => rows.push([g.name, TYPES[g.type].label, hrs(g.min), `${Math.round(g.min/tot*100)}%`]));
+    const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+    download(`my-shift-${mode}-${keys[0]}_${keys[keys.length-1]}.csv`, csv, 'text/csv;charset=utf-8');
+    toast('Insights exported', { body:'Open it in Google Sheets (File → Import) or Excel.' });
+  }
+  function backup(){
+    const n = Object.keys(data.days).filter(k => (data.days[k]||[]).length).length;
+    download(`my-shift-backup-${todayKey()}.json`, JSON.stringify({ app:'my-shift', version:1, exported:new Date().toISOString(), days:data.days, settings:data.settings }, null, 2), 'application/json');
+    toast('Backup downloaded', { body:`${n} day${n===1?'':'s'} saved. Use Restore on any browser to load it.` });
+  }
+  function restore(file){
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const j = JSON.parse(r.result);
+        if (!j || typeof j.days !== 'object') throw new Error('bad');
+        const valid = Object.entries(j.days).filter(([k,v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v) && v.every(b => b && typeof b.name === 'string' && isFinite(b.s) && isFinite(b.e)));
+        if (!valid.length) throw new Error('empty');
+        const before = JSON.parse(JSON.stringify(data.days));
+        valid.forEach(([k,v]) => { data.days[k] = v.map(({name,s,e}) => ({name,s:+s,e:+e})); });
+        persist(); render();
+        toast('Backup restored', { body:`${valid.length} day${valid.length===1?'':'s'} loaded. Days in the backup replace the same dates here.`, action:{ label:'Undo', fn:() => { data.days = before; persist(); render(); } }, timeout:9000 });
+      } catch { toast("Couldn't restore", { body:'That file is not a My Shift backup.' }); }
+    };
+    r.readAsText(file);
+  }
+
   // ---------- Calendar export (.ics) ----------
   function exportIcs(keys, label){
     const icsEsc = t => String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
@@ -1110,6 +1173,9 @@ Chat+Email    04:15 PM - 06:00 PM`;
   $('#btnPaste').onclick = () => openPaste();
   $('#btnCopy').onclick = openCopy;
   $('#btnClear').onclick = clearDay;
+  $('#btnBackup').onclick = backup;
+  $('#btnRestore').onclick = () => $('#restoreFile').click();
+  $('#restoreFile').onchange = e => { const f = e.target.files[0]; if (f) restore(f); e.target.value = ''; };
   const setTab = t => { if (t === 'ins' && tab !== 'ins') insAnchor = view; tab = t; render(); };
   $('#mainTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
   $('#btnIcs').onclick = () => {
@@ -1121,6 +1187,7 @@ Chat+Email    04:15 PM - 06:00 PM`;
     if (m) { insMode = m.dataset.mode; render(); }
     else if (sh) { insAnchor = sh.dataset.shift === 'now' ? todayKey() : shiftAnchor(insMode, insAnchor, +sh.dataset.shift); render(); }
     else if (g) { view = g.dataset.goday; setTab('day'); }
+    else if (e.target.closest('[data-export]')) exportCsv(insMode, insAnchor);
   };
   $('#week').onclick = e => { const b = e.target.closest('[data-day]'); if (b) { view = b.dataset.day; render(); } };
   $('#mainCol').onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; openPaste(b.dataset.act === 'sample'); };
