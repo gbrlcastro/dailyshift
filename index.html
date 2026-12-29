@@ -714,13 +714,13 @@ Chat+Email    04:15 PM - 06:00 PM`;
   }
 
   // ---------- Flashing tab title when the activity changes ----------
-  // Alternates e.g. "☕ Break starts now" with the normal title for 60 s,
+  // Alternates e.g. "☕ Break starts now" with "🔔 My Shift" every second for 60 s,
   // or for 10 s if you're already looking at the tab. Stops when you come back to the tab.
   let flash = null, lastBlockId = null;
   const FLASH_AWAY = 60000, FLASH_HERE = 10000;
   function paintTitle(){
     if (flash && Date.now() > flash.until) flash = null;
-    document.title = flash && Math.floor(Date.now()/1000) % 2 === 0 ? flash.text : baseTitle;
+    document.title = flash ? (Math.floor(Date.now()/1000) % 2 === 0 ? flash.text : '🔔 My Shift') : baseTitle;
   }
   function checkFlash(){
     const blocks = blocksFor(todayKey()), now = nowMin(), st = statusOf(blocks, now);
