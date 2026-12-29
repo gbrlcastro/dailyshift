@@ -704,12 +704,38 @@ Chat+Email    04:15 PM - 06:00 PM`;
       </div>`;
   }
 
+  let baseTitle = 'My Shift';
   function updateTitle(blocks, st, now){
-    if (!st || st.mode === 'empty') { document.title = 'My Shift'; return; }
-    if (st.mode === 'in') document.title = `${emojiOf(st.cur.name)} ${fmtCd((st.cur.e-now)*60)} · ${st.cur.name}`;
-    else if (st.mode === 'before' || st.mode === 'gap') document.title = `${fmtCd((st.next.s-now)*60)} until ${st.next.name}`;
-    else document.title = 'Shift complete · My Shift';
+    if (!st || st.mode === 'empty') baseTitle = 'My Shift';
+    else if (st.mode === 'in') baseTitle = `${emojiOf(st.cur.name)} ${fmtCd((st.cur.e-now)*60)} · ${st.cur.name}`;
+    else if (st.mode === 'before' || st.mode === 'gap') baseTitle = `${fmtCd((st.next.s-now)*60)} until ${st.next.name}`;
+    else baseTitle = 'Shift complete · My Shift';
+    paintTitle();
   }
+
+  // ---------- Flashing tab title when the activity changes ----------
+  // Alternates e.g. "☕ Break starts now" with the normal title for 60 s,
+  // or for 10 s if you're already looking at the tab. Stops when you come back to the tab.
+  let flash = null, lastBlockId = null;
+  const FLASH_AWAY = 60000, FLASH_HERE = 10000;
+  function paintTitle(){
+    if (flash && Date.now() > flash.until) flash = null;
+    document.title = flash && Math.floor(Date.now()/1000) % 2 === 0 ? flash.text : baseTitle;
+  }
+  function checkFlash(){
+    const blocks = blocksFor(todayKey()), now = nowMin(), st = statusOf(blocks, now);
+    const id = `${todayKey()}|${st.mode}|${st.mode === 'in' ? st.cur.s : ''}`;
+    if (lastBlockId !== null && id !== lastBlockId) {
+      let text = null;
+      if (st.mode === 'in' && now - st.cur.s < 2) text = `${emojiOf(st.cur.name)} ${st.cur.name} starts now`;
+      else if (st.mode === 'after' && blocks.length && now - blocks[blocks.length-1].e < 2) text = '✅ Shift complete';
+      if (text) flash = { text, until: Date.now() + (document.visibilityState === 'visible' ? FLASH_HERE : FLASH_AWAY) };
+    }
+    lastBlockId = id;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && flash) { flash.until = Math.min(flash.until, Date.now() + 3000); }
+  });
 
   const sig = () => `${tab}|${insMode}|${insAnchor}|${view}|${todayKey()}|${Math.floor(nowMin())}|${JSON.stringify(data.days[view]||[])}|${data.settings.h24}`;
 
@@ -759,6 +785,8 @@ Chat+Email    04:15 PM - 06:00 PM`;
       updateTitle(blocks, st, now);
     }
     updateFavicon();
+    checkFlash();
+    paintTitle();
     checkAlerts();
   }
 
@@ -1152,7 +1180,12 @@ Chat+Email    04:15 PM - 06:00 PM`;
   updateNotifHint();
   render();
   updateFavicon();
-  setInterval(tick, 1000);
+  // Tick from a Web Worker: Chrome heavily throttles timers in background tabs,
+  // but not worker timers, so the title, favicon and alerts stay on time.
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type:'text/javascript' })));
+    w.onmessage = tick;
+  } catch { setInterval(tick, 1000); }
 })();
 </script>
 </body>
